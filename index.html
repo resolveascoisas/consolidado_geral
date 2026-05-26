@@ -210,11 +210,11 @@
                     <tr><th colspan="2">Semaforização (%)</th></tr>
                     <tr>
                         <td>Abaixo de (Vermelho)</td>
-                        <td><input type="number" id="limitRed" value="50"></td>
+                        <td><input type="number" id="limitRed" value="50" onchange="autoUpdate()" onkeyup="autoUpdate()"></td>
                     </tr>
                     <tr>
                         <td>Acima de (Verde)</td>
-                        <td><input type="number" id="limitGreen" value="70"></td>
+                        <td><input type="number" id="limitGreen" value="70" onchange="autoUpdate()" onkeyup="autoUpdate()"></td>
                     </tr>
                 </table>
                 <div style="text-align: right; margin-top: 15px;">
@@ -242,7 +242,6 @@
         let nameWithoutExt = filename.replace(/\.[^/.]+$/, ""); 
         nameWithoutExt = nameWithoutExt.replace(/[^\w\s\u00C0-\u00FF-]/g, "");
         nameWithoutExt = nameWithoutExt.replace(/\b\w/g, char => char.toUpperCase());
-        // Limita a 20 caracteres e remove espaços em branco residuais no final
         return nameWithoutExt.trim().substring(0, 20).trim();
     }
 
@@ -267,7 +266,7 @@
         const file = e.target.files[0];
         if (!file) return;
         const reader = new FileReader();
-        reader.onload = function(event) { logoBase64 = event.target.result; };
+        reader.onload = function(event) { logoBase64 = event.target.result; autoUpdate(); };
         reader.readAsDataURL(file);
     });
 
@@ -369,6 +368,10 @@
 
             renderSubjectsConfig();
             document.getElementById('configArea').style.display = 'block';
+            
+            // Limpa o relatório anterior se houver nova seleção de arquivos
+            document.getElementById('reportsArea').innerHTML = '';
+            document.getElementById('actionsArea').style.display = 'none';
 
         } catch (error) {
             console.error("Erro ao processar arquivos:", error);
@@ -387,13 +390,20 @@
             tbody.innerHTML += `
                 <tr>
                     <td style="text-align: center;">
-                        <input type="checkbox" data-key="${key}" checked title="Incluir no relatório final">
+                        <input type="checkbox" data-key="${key}" checked title="Incluir no relatório final" onchange="autoUpdate()">
                     </td>
                     <td style="font-size:12px; font-weight:600;">${key}</td>
-                    <td><input type="text" id="name_${index}" value="${globalSubjects[key].exportName}" style="padding:4px; font-size:12px;" data-key="${key}"></td>
+                    <td><input type="text" id="name_${index}" value="${globalSubjects[key].exportName}" style="padding:4px; font-size:12px;" data-key="${key}" onkeyup="autoUpdate()"></td>
                 </tr>
             `;
         });
+    }
+
+    // Função que verifica se a tabela já foi gerada para fazer o auto-update
+    function autoUpdate() {
+        if (document.getElementById('actionsArea').style.display === 'block') {
+            generateUnifiedReport();
+        }
     }
 
     function getSemaforoClass(pct, limitRed, limitGreen) {
@@ -419,16 +429,16 @@
             const key = input.getAttribute('data-key');
             globalSubjects[key].exportName = input.value;
             
-            // Verifica se o checkbox correspondente está marcado
             const checkbox = document.querySelector(`input[type="checkbox"][data-key="${key}"]`);
             if (checkbox && checkbox.checked) {
                 orderedKeys.push(key);
             }
         });
 
-        // Se nenhuma disciplina for selecionada, exibe um alerta e interrompe
         if (orderedKeys.length === 0) {
-            alert("Selecione pelo menos uma disciplina para gerar o relatório.");
+            // Se tudo for desmarcado, esconde o relatório
+            document.getElementById('actionsArea').style.display = 'none';
+            reportsArea.innerHTML = '<p style="color: #dc2626; font-weight: 600; text-align: center;">Selecione pelo menos uma disciplina para exibir o relatório.</p>';
             return;
         }
 
@@ -463,7 +473,6 @@
                             <td class="col-text">${school.nome}</td>
                             <td>${school.alunos}</td>`;
 
-            // Variáveis para calcular a média apenas das disciplinas selecionadas para esta escola
             let schoolFilteredAcertos = 0;
             let schoolFilteredPossiveis = 0;
 
@@ -516,6 +525,11 @@
 
         document.getElementById('actionsArea').style.display = 'block';
     }
+    
+    // Adicionando evento de autoUpdate também para os campos de cabeçalho do documento (Título, Metodologia, etc)
+    document.getElementById('docTitle').addEventListener('keyup', autoUpdate);
+    document.getElementById('docSubtitle').addEventListener('keyup', autoUpdate);
+    document.getElementById('docIntro').addEventListener('keyup', autoUpdate);
 </script>
 
 </body>
