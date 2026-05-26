@@ -10,7 +10,7 @@
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
 
         :root {
-            --primary-color: #0f172a; /* Cor mais escura para diferenciar da versão individual */
+            --primary-color: #0f172a; 
             --accent-color: #3b82f6;
             --text-color: #1e293b;
             --bg-color: #f8fafc;
@@ -228,7 +228,8 @@
         let nameWithoutExt = filename.replace(/\.[^/.]+$/, ""); 
         nameWithoutExt = nameWithoutExt.replace(/[^\w\s\u00C0-\u00FF-]/g, "");
         nameWithoutExt = nameWithoutExt.replace(/\b\w/g, char => char.toUpperCase());
-        return nameWithoutExt.trim();
+        // Limita a 16 caracteres e remove espaços em branco residuais no final
+        return nameWithoutExt.trim().substring(0, 16).trim();
     }
 
     function saveAsPDF() {
@@ -256,7 +257,6 @@
         reader.readAsDataURL(file);
     });
 
-    // Função auxiliar para ler arquivos como Promise
     function readFileAsArrayBuffer(file) {
         return new Promise((resolve, reject) => {
             const reader = new FileReader();
@@ -276,7 +276,6 @@
         allSchools = [];
 
         try {
-            // Processa todos os arquivos selecionados
             const filePromises = Array.from(files).map(file => readFileAsArrayBuffer(file));
             const filesData = await Promise.all(filePromises);
 
@@ -284,7 +283,6 @@
                 const workbook = XLSX.read(fileObj.data, {type: 'array'});
                 const schoolName = extractSchoolNameFromFile(fileObj.name);
 
-                // Estrutura para agrupar dados desta escola
                 let schoolData = {
                     nome: schoolName,
                     alunos: 0,
@@ -319,7 +317,6 @@
                         }
                     });
 
-                    // Soma os dados de todas as turmas desta escola
                     jsonData.forEach(row => {
                         if (!row[classColName]) return;
                         const alunos = parseInt(row["Total de Alunos"]) || 0;
@@ -349,13 +346,11 @@
                     });
                 });
                 
-                // Só adiciona a escola se tiver alunos válidos processados
                 if(schoolData.alunos > 0) {
                     allSchools.push(schoolData);
                 }
             });
 
-            // Ordena as escolas por ordem alfabética para a tabela
             allSchools.sort((a, b) => a.nome.localeCompare(b.nome));
 
             renderSubjectsConfig();
@@ -372,7 +367,7 @@
     function renderSubjectsConfig() {
         const tbody = document.querySelector('#subjectsTable tbody');
         tbody.innerHTML = '';
-        const keys = Object.keys(globalSubjects).sort(); // Ordena as disciplinas também
+        const keys = Object.keys(globalSubjects).sort(); 
         
         keys.forEach((key, index) => {
             tbody.innerHTML += `
@@ -400,7 +395,6 @@
         const limitRed = parseFloat(document.getElementById('limitRed').value);
         const limitGreen = parseFloat(document.getElementById('limitGreen').value);
 
-        // Atualiza os nomes exportados e cria array de chaves ordenadas
         const inputs = document.querySelectorAll('input[id^="name_"]');
         let orderedKeys = [];
         inputs.forEach(input => {
@@ -433,7 +427,6 @@
 
         let rowsHtml = "";
 
-        // Processa cada escola como uma linha
         allSchools.forEach(school => {
             globalAlunos += school.alunos;
             
@@ -462,7 +455,6 @@
             rowsHtml += `</tr>`;
         });
 
-        // Linha GERAL DA REDE (Somatório de todas as escolas)
         html += `<tr class="row-global">
                     <td class="col-text">CONSOLIDADO GERAL</td>
                     <td>${globalAlunos}</td>`;
@@ -482,7 +474,6 @@
         html += `<td class="col-total ${getSemaforoClass(geralPct, limitRed, limitGreen)}">${geralPct.toFixed(1).replace('.', ',')}%</td>`;
         html += `</tr>`;
 
-        // Acrescentar as escolas abaixo da linha geral
         html += rowsHtml;
         html += `</tbody></table>`;
         reportsArea.innerHTML = html;
