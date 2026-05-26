@@ -52,6 +52,14 @@
             border: 1px solid #94a3b8; border-radius: 4px;
             box-sizing: border-box; font-family: 'Inter', sans-serif;
         }
+        
+        input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+            margin: 0;
+        }
+
         textarea { resize: vertical; min-height: 60px; }
 
         .btn {
@@ -67,7 +75,7 @@
         .btn-pdf:hover { background-color: #b91c1c; }
 
         .config-table { width: 100%; border-collapse: collapse; margin-top: 5px; font-size: 13px; }
-        .config-table th, .config-table td { border: 1px solid #94a3b8; padding: 6px; text-align: left; }
+        .config-table th, .config-table td { border: 1px solid #94a3b8; padding: 6px; text-align: left; vertical-align: middle; }
         .config-table th { background: #e2e8f0; }
 
         .doc-header {
@@ -181,13 +189,19 @@
     <div id="configArea" class="config-section no-print" style="display: none;">
         <h3>Disciplinas Mapeadas na Rede</h3>
         <p style="font-size:12px; margin-top:-10px; color:#64748b;">
-            O sistema unificou as disciplinas encontradas em todos os arquivos. Renomeie as colunas como desejar.
+            O sistema unificou as disciplinas encontradas em todos os arquivos. Renomeie as colunas como desejar e desmarque aquelas que não deseja incluir no relatório final.
         </p>
         
         <div class="grid-2">
             <div>
                 <table class="config-table" id="subjectsTable">
-                    <thead><tr><th>Nome Original</th><th>Nome Exportado</th></tr></thead>
+                    <thead>
+                        <tr>
+                            <th style="width: 50px; text-align: center;">Incluir</th>
+                            <th>Nome Original</th>
+                            <th>Nome Exportado</th>
+                        </tr>
+                    </thead>
                     <tbody></tbody>
                 </table>
             </div>
@@ -228,8 +242,8 @@
         let nameWithoutExt = filename.replace(/\.[^/.]+$/, ""); 
         nameWithoutExt = nameWithoutExt.replace(/[^\w\s\u00C0-\u00FF-]/g, "");
         nameWithoutExt = nameWithoutExt.replace(/\b\w/g, char => char.toUpperCase());
-        // Limita a 16 caracteres e remove espaços em branco residuais no final
-        return nameWithoutExt.trim().substring(0, 16).trim();
+        // Limita a 20 caracteres e remove espaços em branco residuais no final
+        return nameWithoutExt.trim().substring(0, 20).trim();
     }
 
     function saveAsPDF() {
@@ -372,6 +386,9 @@
         keys.forEach((key, index) => {
             tbody.innerHTML += `
                 <tr>
+                    <td style="text-align: center;">
+                        <input type="checkbox" data-key="${key}" checked title="Incluir no relatório final">
+                    </td>
                     <td style="font-size:12px; font-weight:600;">${key}</td>
                     <td><input type="text" id="name_${index}" value="${globalSubjects[key].exportName}" style="padding:4px; font-size:12px;" data-key="${key}"></td>
                 </tr>
@@ -397,11 +414,23 @@
 
         const inputs = document.querySelectorAll('input[id^="name_"]');
         let orderedKeys = [];
+        
         inputs.forEach(input => {
             const key = input.getAttribute('data-key');
             globalSubjects[key].exportName = input.value;
-            orderedKeys.push(key);
+            
+            // Verifica se o checkbox correspondente está marcado
+            const checkbox = document.querySelector(`input[type="checkbox"][data-key="${key}"]`);
+            if (checkbox && checkbox.checked) {
+                orderedKeys.push(key);
+            }
         });
+
+        // Se nenhuma disciplina for selecionada, exibe um alerta e interrompe
+        if (orderedKeys.length === 0) {
+            alert("Selecione pelo menos uma disciplina para gerar o relatório.");
+            return;
+        }
 
         let html = `<div class="doc-header">`;
         if (logoBase64) html += `<img src="${logoBase64}" class="doc-logo" alt="Logo">`;
@@ -434,6 +463,10 @@
                             <td class="col-text">${school.nome}</td>
                             <td>${school.alunos}</td>`;
 
+            // Variáveis para calcular a média apenas das disciplinas selecionadas para esta escola
+            let schoolFilteredAcertos = 0;
+            let schoolFilteredPossiveis = 0;
+
             orderedKeys.forEach(k => {
                 const res = school.results[k];
                 if (!res) {
@@ -442,14 +475,17 @@
                     resumoComp[k].acertos += res.acertos;
                     resumoComp[k].possiveis += res.possiveis;
                     
+                    schoolFilteredAcertos += res.acertos;
+                    schoolFilteredPossiveis += res.possiveis;
+                    
                     let pct = res.possiveis > 0 ? (res.acertos / res.possiveis) * 100 : 0;
                     rowsHtml += `<td class="${getSemaforoClass(pct, limitRed, limitGreen)}">${pct.toFixed(1).replace('.', ',')}%</td>`;
                 }
             });
 
-            globalAcertos += school.totalAcertos;
-            globalPossiveis += school.totalPossiveis;
-            let rowPct = school.totalPossiveis > 0 ? (school.totalAcertos / school.totalPossiveis) * 100 : 0;
+            globalAcertos += schoolFilteredAcertos;
+            globalPossiveis += schoolFilteredPossiveis;
+            let rowPct = schoolFilteredPossiveis > 0 ? (schoolFilteredAcertos / schoolFilteredPossiveis) * 100 : 0;
             
             rowsHtml += `<td class="col-total ${getSemaforoClass(rowPct, limitRed, limitGreen)}">${rowPct.toFixed(1).replace('.', ',')}%</td>`;
             rowsHtml += `</tr>`;
