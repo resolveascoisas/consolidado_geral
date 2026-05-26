@@ -47,7 +47,7 @@
         .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
         .full-width { grid-column: span 2; }
         
-        input[type="text"], input[type="number"], input[type="file"], textarea {
+        input[type="text"], input[type="number"], input[type="file"], textarea, select {
             width: 100%; padding: 8px; margin-top: 4px;
             border: 1px solid #94a3b8; border-radius: 4px;
             box-sizing: border-box; font-family: 'Inter', sans-serif;
@@ -187,9 +187,9 @@
     </div>
 
     <div id="configArea" class="config-section no-print" style="display: none;">
-        <h3>Disciplinas Mapeadas na Rede</h3>
+        <h3>Configuração do Relatório Final</h3>
         <p style="font-size:12px; margin-top:-10px; color:#64748b;">
-            O sistema unificou as disciplinas encontradas em todos os arquivos. Renomeie as colunas como desejar e desmarque aquelas que não deseja incluir no relatório final.
+            Renomeie, desmarque disciplinas e defina os parâmetros de ordenação e cores.
         </p>
         
         <div class="grid-2">
@@ -207,6 +207,28 @@
             </div>
             <div>
                 <table class="config-table">
+                    <tr><th colspan="2">Ordenação do Relatório</th></tr>
+                    <tr>
+                        <td>Ordenar por:</td>
+                        <td>
+                            <select id="sortBy" onchange="autoUpdate()">
+                                <option value="nome">Nome da Escola</option>
+                                <option value="geral">Média Geral</option>
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Ordem:</td>
+                        <td>
+                            <select id="sortOrder" onchange="autoUpdate()">
+                                <option value="asc">Crescente (A-Z / Menor para Maior)</option>
+                                <option value="desc">Decrescente (Z-A / Maior para Menor)</option>
+                            </select>
+                        </td>
+                    </tr>
+                </table>
+
+                <table class="config-table" style="margin-top: 15px;">
                     <tr><th colspan="2">Semaforização (%)</th></tr>
                     <tr>
                         <td>Abaixo de (Vermelho)</td>
@@ -242,7 +264,10 @@
         let nameWithoutExt = filename.replace(/\.[^/.]+$/, ""); 
         nameWithoutExt = nameWithoutExt.replace(/[^\w\s\u00C0-\u00FF-]/g, "");
         nameWithoutExt = nameWithoutExt.replace(/\b\w/g, char => char.toUpperCase());
-        return nameWithoutExt.trim().substring(0, 20).trim();
+        
+        // Pega apenas as duas primeiras palavras
+        let words = nameWithoutExt.trim().split(/\s+/);
+        return words.slice(0, 2).join(" ");
     }
 
     function saveAsPDF() {
@@ -369,7 +394,6 @@
             renderSubjectsConfig();
             document.getElementById('configArea').style.display = 'block';
             
-            // Limpa o relatório anterior se houver nova seleção de arquivos
             document.getElementById('reportsArea').innerHTML = '';
             document.getElementById('actionsArea').style.display = 'none';
 
@@ -386,6 +410,10 @@
         tbody.innerHTML = '';
         const keys = Object.keys(globalSubjects).sort(); 
         
+        const sortBySelect = document.getElementById('sortBy');
+        const currentSortBy = sortBySelect.value;
+        let optionsHtml = `<option value="nome">Nome da Escola</option><option value="geral">Média Geral</option>`;
+        
         keys.forEach((key, index) => {
             tbody.innerHTML += `
                 <tr>
@@ -396,10 +424,15 @@
                     <td><input type="text" id="name_${index}" value="${globalSubjects[key].exportName}" style="padding:4px; font-size:12px;" data-key="${key}" onkeyup="autoUpdate()"></td>
                 </tr>
             `;
+            optionsHtml += `<option value="${key}">Disciplina: ${key}</option>`;
         });
+
+        sortBySelect.innerHTML = optionsHtml;
+        if ([...sortBySelect.options].some(o => o.value === currentSortBy)) {
+            sortBySelect.value = currentSortBy;
+        }
     }
 
-    // Função que verifica se a tabela já foi gerada para fazer o auto-update
     function autoUpdate() {
         if (document.getElementById('actionsArea').style.display === 'block') {
             generateUnifiedReport();
@@ -407,6 +440,7 @@
     }
 
     function getSemaforoClass(pct, limitRed, limitGreen) {
+        if (pct < 0) return "cell-empty"; 
         if (pct < limitRed) return "cell-red";
         if (pct >= limitGreen) return "cell-green";
         return "cell-yellow";
@@ -436,11 +470,60 @@
         });
 
         if (orderedKeys.length === 0) {
-            // Se tudo for desmarcado, esconde o relatório
             document.getElementById('actionsArea').style.display = 'none';
             reportsArea.innerHTML = '<p style="color: #dc2626; font-weight: 600; text-align: center;">Selecione pelo menos uma disciplina para exibir o relatório.</p>';
             return;
         }
+
+        let schoolsToSort = allSchools.map(school => {
+            let filteredAcertos = 0;
+            let filteredPossiveis = 0;
+            let subjectPcts = {}; 
+
+            orderedKeys.forEach(k => {
+                const res = school.results[k];
+                if (res) {
+                    filteredAcertos += res.acertos;
+                    filteredPossiveis += res.possiveis;
+                    subjectPcts[k] = res.possiveis > 0 ? (res.acertos / res.possiveis) * 100 : -1;
+                } else {
+                    subjectPcts[k] = -1; 
+                }
+            });
+
+            let rowPct = filteredPossiveis > 0 ? (filteredAcertos / filteredPossiveis) * 100 : -1;
+
+            return {
+                ...school,
+                rowPct: rowPct,
+                subjectPcts: subjectPcts,
+                filteredAcertos: filteredAcertos,
+                filteredPossiveis: filteredPossiveis
+            };
+        });
+
+        const sortBy = document.getElementById('sortBy').value;
+        const sortOrder = document.getElementById('sortOrder').value;
+
+        schoolsToSort.sort((a, b) => {
+            let valA, valB;
+
+            if (sortBy === 'nome') {
+                return sortOrder === 'asc' ? a.nome.localeCompare(b.nome) : b.nome.localeCompare(a.nome);
+            } else if (sortBy === 'geral') {
+                valA = a.rowPct;
+                valB = b.rowPct;
+            } else {
+                valA = a.subjectPcts[sortBy] !== undefined ? a.subjectPcts[sortBy] : -1;
+                valB = b.subjectPcts[sortBy] !== undefined ? b.subjectPcts[sortBy] : -1;
+            }
+
+            if (valA === valB) {
+                return a.nome.localeCompare(b.nome);
+            }
+
+            return sortOrder === 'asc' ? valA - valB : valB - valA;
+        });
 
         let html = `<div class="doc-header">`;
         if (logoBase64) html += `<img src="${logoBase64}" class="doc-logo" alt="Logo">`;
@@ -466,15 +549,12 @@
 
         let rowsHtml = "";
 
-        allSchools.forEach(school => {
+        schoolsToSort.forEach(school => {
             globalAlunos += school.alunos;
             
             rowsHtml += `<tr>
                             <td class="col-text">${school.nome}</td>
                             <td>${school.alunos}</td>`;
-
-            let schoolFilteredAcertos = 0;
-            let schoolFilteredPossiveis = 0;
 
             orderedKeys.forEach(k => {
                 const res = school.results[k];
@@ -484,19 +564,20 @@
                     resumoComp[k].acertos += res.acertos;
                     resumoComp[k].possiveis += res.possiveis;
                     
-                    schoolFilteredAcertos += res.acertos;
-                    schoolFilteredPossiveis += res.possiveis;
-                    
-                    let pct = res.possiveis > 0 ? (res.acertos / res.possiveis) * 100 : 0;
+                    let pct = school.subjectPcts[k];
                     rowsHtml += `<td class="${getSemaforoClass(pct, limitRed, limitGreen)}">${pct.toFixed(1).replace('.', ',')}%</td>`;
                 }
             });
 
-            globalAcertos += schoolFilteredAcertos;
-            globalPossiveis += schoolFilteredPossiveis;
-            let rowPct = schoolFilteredPossiveis > 0 ? (schoolFilteredAcertos / schoolFilteredPossiveis) * 100 : 0;
+            globalAcertos += school.filteredAcertos;
+            globalPossiveis += school.filteredPossiveis;
+            let rowPct = school.rowPct;
             
-            rowsHtml += `<td class="col-total ${getSemaforoClass(rowPct, limitRed, limitGreen)}">${rowPct.toFixed(1).replace('.', ',')}%</td>`;
+            if (rowPct === -1) {
+                rowsHtml += `<td class="col-total cell-empty">-</td>`;
+            } else {
+                rowsHtml += `<td class="col-total ${getSemaforoClass(rowPct, limitRed, limitGreen)}">${rowPct.toFixed(1).replace('.', ',')}%</td>`;
+            }
             rowsHtml += `</tr>`;
         });
 
@@ -526,7 +607,6 @@
         document.getElementById('actionsArea').style.display = 'block';
     }
     
-    // Adicionando evento de autoUpdate também para os campos de cabeçalho do documento (Título, Metodologia, etc)
     document.getElementById('docTitle').addEventListener('keyup', autoUpdate);
     document.getElementById('docSubtitle').addEventListener('keyup', autoUpdate);
     document.getElementById('docIntro').addEventListener('keyup', autoUpdate);
